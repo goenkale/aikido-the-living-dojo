@@ -28,3 +28,6 @@ Browser-first desktop and mobile, landscape 16:9, portrait rotation prompt, full
 
 ## Open decisions
 Exact technique curricula, grade requirements, scoring weights, economy, enemy AI, seminar schedule and rewards, licensing. All numerical balance is provisional. Current prototype uses repeated timing bars and simplified graphics; it is not an accurate physical simulation.
+
+## First-person training direction (user decision)
+Training always takes place in the dojo, from tori's first-person perspective. Visually distinguish gyaku hanmi katatedori, ai hanmi katatedori, kata dori, ryu katadori, ushiro katatedori, shomen uchi and yokomen uchi. These include grips and strikes; terminology and exact attack/technique compatibility require practitioner validation. Techniques are indexed by attack and omote/ura where applicable. Three execution phases: horizontal speed gauge, vertical precision gauge, final timing gauge with directional command input before Space confirmation. Example provisional Shihonage command: Up Down Down Up then Space. Commands are game abstractions, not physical instructions. Provide equivalent touch controls. Expeditions remain top-down. MVP should integrate dojo, training, expedition, merit, grade progression and persistence; advanced first-person animation and full curriculum may follow.
