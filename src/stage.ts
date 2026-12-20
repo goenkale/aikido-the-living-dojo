@@ -25,6 +25,10 @@ export class Stage extends Phaser.Scene {
   private lastDraw = -1;
   private location: Backdrop = "dojo";
   private clock = 0;
+  private cloth?: Phaser.GameObjects.Image;
+  private clothTexture?: Phaser.Textures.CanvasTexture;
+  private breezeAt = 18;
+  private clothFrame = -1;
   onFrame = (_dt: number) => {};
   onReady = () => {};
   onLoading = () => {};
@@ -46,6 +50,9 @@ export class Stage extends Phaser.Scene {
     }
     this.backdrop = this.add.image(640, 360, "dojo").setDisplaySize(1280, 720);
     this.air = this.add.graphics().setDepth(4);
+    this.clothTexture = this.textures.createCanvas("dojo-cloth", 160, 180)!;
+    this.clothTexture.setFilter(Phaser.Textures.FilterMode.NEAREST);
+    this.cloth = this.add.image(0, 0, "dojo-cloth").setOrigin(0).setDepth(3).setVisible(false);
     createSprites(this);
     // WebKit puede tardar un fotograma más en componer el primer fondo.
     this.events.once(Phaser.Scenes.Events.RENDER, () => this.onReady());
@@ -70,6 +77,9 @@ export class Stage extends Phaser.Scene {
     this.backdrop.setTexture(name).setPosition(640, 360).setDisplaySize(1280, 720);
     this.actors?.setVisible(name === "katatedori");
     this.air.clear();
+    this.cloth?.setVisible(false);
+    this.clothFrame = -1;
+    this.breezeAt = this.clock + 15 + Math.random() * 15;
     this.battle?.destroy();
     this.battle = undefined;
     this.tweens.resumeAll();
@@ -109,10 +119,55 @@ export class Stage extends Phaser.Scene {
     this.battle.render(run);
   }
 
+  // Animate only the inner folds of the original hakama, without replacing the art.
+  private animateCloth() {
+    const cloth = this.cloth;
+    const texture = this.clothTexture;
+    if (!cloth || !texture) return;
+    const elapsed = this.clock - this.breezeAt;
+    if (reduced.matches || this.location !== "dojo" || document.hidden ||
+        document.getElementById("frame")?.dataset.screen !== "home" || elapsed < 0 || elapsed >= 2.8) {
+      cloth.setVisible(false);
+      this.clothFrame = -1;
+      if (elapsed >= 2.8) this.breezeAt = this.clock + 15 + Math.random() * 15;
+      return;
+    }
+    const frame = Math.floor(elapsed * 12);
+    if (frame === this.clothFrame) return;
+    this.clothFrame = frame;
+    const source = this.textures.get("dojo").getSourceImage() as HTMLImageElement;
+    const ctx = texture.getContext();
+    const sx = source.width / 1648;
+    const sy = source.height / 928;
+    // Coordinates are normalized to the inspected original artwork.
+    const left = 1132, top = 586;
+    ctx.clearRect(0, 0, 160, 180);
+    ctx.imageSmoothingEnabled = false;
+    const t = frame / 12;
+    const envelope = Math.sin(Math.PI * t / 2.8) ** 2;
+    for (let y = 0; y < 176; y++) {
+      const v = y / 176;
+      // Keep the hands, hem, feet and outer silhouette untouched.
+      const a = Math.ceil(37 - 29 * v);
+      const b = Math.floor(128 + 22 * v);
+      const shift = Math.round(3 * envelope * Math.sin(t * 4 - v * 5) * Math.sin(Math.PI * v));
+      if (!shift) continue;
+      const mid = Math.floor((a + b) / 2);
+      ctx.drawImage(source, (left + a) * sx, (top + y) * sy,
+        (mid - a) * sx, sy, a, y, mid - a + shift, 1);
+      ctx.drawImage(source, (left + mid) * sx, (top + y) * sy,
+        (b - mid) * sx, sy, mid + shift, y, b - mid - shift, 1);
+    }
+    texture.refresh();
+    cloth.setPosition(left * 1280 / 1648, top * 720 / 928)
+      .setDisplaySize(160 * 1280 / 1648, 180 * 720 / 928).setVisible(true);
+  }
+
   update(_time: number, delta: number) {
     const dt = Math.min(delta / 1000, 0.08);
     this.onFrame(dt);
     this.clock += dt;
+    this.animateCloth();
     if (reduced.matches || this.location === "village") {
       this.air.clear();
       return;
