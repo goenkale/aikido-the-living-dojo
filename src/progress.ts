@@ -1,4 +1,12 @@
-import { drills, passMark, techniques, type Drill, type Technique } from "./curriculum.ts";
+import {
+  difficulties,
+  drills,
+  passMark,
+  techniques,
+  type Difficulty,
+  type Drill,
+  type Technique,
+} from "./curriculum.ts";
 
 export const saveKey = "aikido-dojo-v2";
 export const students = ["Aoi", "Ren", "Sora"] as const;
@@ -15,6 +23,7 @@ export interface Profile {
   controls: number;
   xp: number[];
   sound: boolean;
+  difficulty: Difficulty;
 }
 
 export function newProfile(): Profile {
@@ -28,6 +37,7 @@ export function newProfile(): Profile {
     controls: 0,
     xp: students.map(() => 0),
     sound: true,
+    difficulty: "normal",
   };
 }
 
@@ -58,6 +68,7 @@ export function loadProfile(store: () => StorageAccess = () => window.localStora
       profile.controls = count(data?.controls);
       profile.xp = students.map((_, i) => count(data?.xp?.[i]));
       profile.sound = data?.sound !== false;
+      if (difficulties.includes(data?.difficulty)) profile.difficulty = data.difficulty;
     }
     return { profile, warning: "" };
   } catch (error) {

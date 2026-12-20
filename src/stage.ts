@@ -1,10 +1,16 @@
 import * as Phaser from "phaser";
 import dojo from "./art/dojo.png";
-import katatedori from "./art/katatedori.png";
+import katatedori from "./art/tatami.png";
+import uke from "./art/uke.png";
 import village from "./art/aldea.png";
 import { createSprites } from "./sprites.ts";
 import { BattleView } from "./battle-view.ts";
 import type { Expedition } from "./expedition.ts";
+import { Paint } from "./training/paint.ts";
+import { paintTraining } from "./training/body.ts";
+import { contactFor, poseAt, cameraFor } from "./training/poses.ts";
+import type { Routine } from "./training/routine.ts";
+import { attacks, type Drill } from "./curriculum.ts";
 
 const assets = { dojo, katatedori, village };
 type Backdrop = keyof typeof assets;
@@ -14,6 +20,9 @@ export class Stage extends Phaser.Scene {
   private backdrop!: Phaser.GameObjects.Image;
   private air!: Phaser.GameObjects.Graphics;
   private battle?: BattleView;
+  private actors?: Phaser.GameObjects.Image;
+  private paint?: Paint;
+  private lastDraw = -1;
   private location: Backdrop = "dojo";
   private clock = 0;
   onFrame = (_dt: number) => {};
@@ -44,23 +53,55 @@ export class Stage extends Phaser.Scene {
 
   show(name: Backdrop, ready: () => void) {
     // Los fondos grandes solo se descargan en la primera visita.
-    if (!this.textures.exists(name)) {
+    const needsPartner = name === "katatedori" && !this.textures.exists("uke");
+    if (!this.textures.exists(name) || needsPartner) {
       this.onLoading();
       this.load.once("complete", () => {
-        if (this.textures.exists(name)) this.show(name, ready);
+        if (this.textures.exists(name) && (!needsPartner || this.textures.exists("uke")))
+          this.show(name, ready);
         else this.onFailure();
       });
-      this.load.image(name, assets[name]);
+      if (!this.textures.exists(name)) this.load.image(name, assets[name]);
+      if (needsPartner) this.load.image("uke", uke);
       this.load.start();
       return;
     }
     this.location = name;
-    this.backdrop.setTexture(name).setDisplaySize(1280, 720);
+    this.backdrop.setTexture(name).setPosition(640, 360).setDisplaySize(1280, 720);
+    this.actors?.setVisible(name === "katatedori");
     this.air.clear();
     this.battle?.destroy();
     this.battle = undefined;
     this.tweens.resumeAll();
     ready();
+  }
+
+  drawTraining(scene: Drill | Routine) {
+    if (!this.paint) {
+      const texture = this.textures.createCanvas("partners", 640, 360)!;
+      texture.setFilter(Phaser.Textures.FilterMode.NEAREST);
+      const ctx = texture.getContext();
+      ctx.scale(0.5, 0.5);
+      ctx.imageSmoothingEnabled = false;
+      this.paint = new Paint(ctx);
+      this.actors = this.add.image(640, 360, "partners").setScale(2).setDepth(5);
+    }
+    // Los medidores siempre se actualizan en cada fotograma. Durante la
+    // espera solo se mueve la respiración, a menor frecuencia.
+    const routine = "exercise" in scene ? scene : undefined;
+    if (
+      routine?.beat === "decision" &&
+      routine.elapsed &&
+      (reduced.matches || this.clock - this.lastDraw < 1 / 15)
+    )
+      return;
+    this.lastDraw = this.clock;
+    const drill = "exercise" in scene ? scene.exercise.drill : scene;
+    const pose = routine ? poseAt(routine) : contactFor(drill);
+    const { x, y, scale } = cameraFor(pose, reduced.matches);
+    this.backdrop.setDisplaySize(1280 * scale, 720 * scale).setPosition(x, y);
+    const sheet = this.textures.get("uke").getSourceImage() as HTMLImageElement;
+    paintTraining(this.paint, sheet, pose, attacks[drill.attack].toriWrist);
   }
 
   drawBattle(run: Expedition) {

@@ -253,7 +253,7 @@ button:disabled {
 @media (hover: hover) {
   .back:hover,
   .secondary:hover,
-  .drill:hover,
+  .drill:focus,
   .arrow:hover,
   #tools button:hover,
   .rank:hover,
@@ -433,6 +433,14 @@ footer small {
   font-size: 1.6cqw;
   color: var(--soft);
 }
+.difficulty {
+  position: absolute;
+  right: 0;
+  top: 0;
+}
+.difficulty strong {
+  min-width: 6.7cqw;
+}
 .drills {
   display: grid;
   gap: 0.55cqw;
@@ -446,7 +454,15 @@ footer small {
 }
 .drill b {
   margin-right: auto;
-  font-size: 1.95cqw;
+  font-size: 1.85cqw;
+  text-align: left;
+  line-height: 1.12;
+}
+.drill small {
+  display: block;
+  font-size: 1.37cqw;
+  font-weight: 500;
+  color: var(--gold);
 }
 .drill span {
   width: 6.3cqw;
@@ -579,6 +595,21 @@ footer small {
   font-size: 2.74cqw;
   white-space: nowrap;
   letter-spacing: -0.05em;
+}
+.motion {
+  margin-top: 3cqw;
+  border-top: 1px solid var(--line);
+  padding-top: 2cqw;
+}
+.motion h3 {
+  line-height: 1.25;
+}
+#countdown {
+  font-size: 7.8cqw;
+  font-weight: 700;
+  color: var(--gold);
+  line-height: 1.17;
+  font-variant-numeric: tabular-nums;
 }
 .steps {
   display: flex;
@@ -1001,6 +1032,9 @@ kbd {
   .primary {
     min-height: 5.7cqw;
     font-size: 2cqw;
+  }
+  .drill small {
+    font-size: 1.65cqw;
   }
   .menu {
     top: 19.1cqw;

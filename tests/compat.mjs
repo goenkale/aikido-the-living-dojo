@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { preview } from "vite";
 import { chromium, firefox, webkit } from "playwright";
+import { center } from "./gauge.mjs";
 
 const server = await preview({ preview: { host: "127.0.0.1", port: 0, open: false } });
 const url = "http://127.0.0.1:" + server.httpServer.address().port + "/aikido-the-living-dojo/";
@@ -70,11 +71,37 @@ async function check(engine, mobile) {
     await wait("train");
     await shot("train");
     assert.equal(await page.locator(".drill .success").count(), 2);
+    const guard = () => page.locator("#frame").getAttribute("data-guard");
+    const description = () => page.locator("#grip-description").textContent();
+    assert.equal(await guard(), "aiHanmi");
+    assert.match(await description(), /muñeca derecha/);
+    if (!mobile) {
+      await page.keyboard.press("ArrowDown");
+      await page.keyboard.press("ArrowDown");
+      assert.equal(await guard(), "gyakuHanmi");
+      assert.match(await description(), /muñeca izquierda/);
+      await shot("train-gyaku");
+      await page.locator('[data-action="drill-0"]').hover();
+      await page.locator('[data-guard="aiHanmi"]').waitFor();
+      assert.equal(await page.locator(".drill:focus").getAttribute("data-action"), "drill-0");
+    }
     await click("drill-3");
     await wait("practice");
-    const confirm = () => (mobile ? click("confirm") : page.keyboard.press("Space"));
+    assert.match(await page.locator(".motion").innerText(), /Onegai shimasu/);
+    await shot("bow");
+    assert.equal(await guard(), "gyakuHanmi");
+    await page.locator('[data-beat="attack"]').waitFor();
+    assert.match(await page.locator(".motion").innerText(), /muñeca izquierda/);
+    const confirm = async () => {
+      await center(page);
+      if (mobile) await click("confirm");
+      else await page.keyboard.press("Space");
+    };
+    await page.locator(".gauge").waitFor({ timeout: 15000 });
+    await shot("grip");
     await confirm();
     await page.locator(".vertical").waitFor();
+    await shot("entry");
     await confirm();
     await page.locator(".timing").waitFor();
     await shot("commands");
@@ -88,6 +115,50 @@ async function check(engine, mobile) {
     const migrated = await page.evaluate(() => JSON.parse(localStorage.getItem("aikido-dojo-v2")));
     assert.equal(migrated.best["ikkyo-omote"], 89);
     assert.equal(migrated.best.kotegaeshi, 74);
+    assert.ok(migrated.best["shihonage-omote"] >= 70);
+    if (process.argv.includes("--all")) {
+      for (const [index, id] of [
+        [0, "ikkyo-omote"],
+        [1, "ikkyo-ura"],
+        [2, "kotegaeshi"],
+        [4, "shihonage-ura"],
+      ]) {
+        await click("train");
+        await wait("train");
+        await click("drill-" + index);
+        await wait("practice");
+        const crossed = index <= 1;
+        assert.equal(await guard(), crossed ? "aiHanmi" : "gyakuHanmi");
+        await page.locator('[data-beat="attack"]').waitFor();
+        assert.match(
+          await page.locator(".motion").textContent(),
+          crossed ? /muñeca derecha/ : /muñeca izquierda/,
+        );
+        assert.equal(await page.locator(".gauge").count(), 0);
+        await page.locator(".gauge").waitFor();
+        await shot(id + "-grip");
+        await confirm();
+        await page.locator(".vertical").waitFor();
+        await shot(id + "-entry");
+        await confirm();
+        await page.locator(".timing").waitFor();
+        await shot(id + "-balance");
+        const sequence = await page.locator("#sequence span").allTextContents();
+        for (const arrow of sequence) {
+          const dir = { "↑": "Up", "↓": "Down", "→": "Right", "←": "Left" }[arrow];
+          if (mobile) await click("dir-" + dir.toLowerCase());
+          else await page.keyboard.press("Arrow" + dir);
+        }
+        await confirm();
+        await page.locator('[data-beat="finish"]').waitFor();
+        await wait("report");
+        assert.ok(parseInt(await page.locator(".score").innerText()) >= 70, id);
+        await shot(id + "-report");
+      }
+      const profile = await page.evaluate(() => JSON.parse(localStorage.getItem("aikido-dojo-v2")));
+      assert.equal(Object.values(profile.best).filter((score) => score >= 70).length, 5);
+      console.log("Las cinco variantes aprobadas y guardadas en " + name);
+    }
     assert.deepEqual(errors, []);
     console.log(name, mobile ? "táctil" : "teclado", "OK");
   } catch (error) {
@@ -99,7 +170,7 @@ async function check(engine, mobile) {
 }
 try {
   for (const engine of [chromium, firefox, webkit]) {
-    if (!process.argv[2] || process.argv[2] === engine.name())
+    if (!process.argv[2] || process.argv[2] === "--all" || process.argv[2] === engine.name())
       await check(engine, engine === webkit);
   }
 } finally {

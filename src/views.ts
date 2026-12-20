@@ -1,5 +1,6 @@
 import {
   attacks,
+  difficultyLevels,
   directions,
   drills,
   label,
@@ -21,6 +22,7 @@ import {
 } from "./progress.ts";
 import { enemyCount, studentRecovery, waves, type Expedition } from "./expedition.ts";
 import { icon, type Icon } from "./icons.ts";
+import type { Routine } from "./training/routine.ts";
 
 export type Session = {
   kind: "practice" | "exam" | "seminar";
@@ -80,14 +82,18 @@ export function home(p: Profile, saved: boolean) {
     <footer><span>${icon("aim")}${objective(p)}</span><small>${icon("save")}${saved ? "Guardado local" : "Sin guardado"}</small></footer>`;
 }
 
+export function difficulty(p: Profile) {
+  return `Dificultad <strong>${difficultyLevels[p.difficulty].name}</strong>${icon("right")}`;
+}
+
 export function selection(p: Profile) {
-  const attack = attacks.katatedori;
+  const attack = attacks[drills[0].attack];
   const rows = drills
     .map((d, i) => {
       const score = p.best[d.id] ?? 0;
       return button(
         "drill-" + i,
-        `<b>${techniques[d.technique].name}</b>
+        `<b>${techniques[d.technique].name}<small>${attacks[d.attack].guard}</small></b>
       <span>${d.variant}</span>
       <strong class="${score >= passMark ? "success" : ""}">${score >= passMark ? icon("check") : ""}${score || "—"}</strong>${icon("right")}`,
         "drill",
@@ -95,9 +101,10 @@ export function selection(p: Profile) {
     })
     .join("");
   return panel(`${title("Entrenamiento", attack.name)}
-    <div class="caption">${attack.description} · Elige una técnica</div>
+    ${button("difficulty", difficulty(p), "back difficulty")}
+    <div class="caption" id="grip-description">${attack.description}</div>
     <div class="drills">${rows}</div>
-    <p>Consigue <b>${passMark}/100</b> para usar la técnica en la aldea. Las flechas son comandos del juego.</p>`);
+    <p>Acierta las <b>tres barras</b> para usar la técnica en la aldea. Las flechas son comandos del juego.</p>`);
 }
 
 export function profile(p: Profile) {
@@ -125,7 +132,7 @@ export function grade(p: Profile) {
       promoted
         ? award("Seminario de Hana Mori desbloqueado")
         : eligible.length
-          ? `<p>Alcanza 70/100 en tus dos mejores técnicas durante este examen.</p><div>${eligible.map((d) => item(true, label(d))).join("")}</div>`
+          ? `<p>Alcanza 70/100 en tus dos mejores técnicas en dificultad normal.</p><div>${eligible.map((d) => item(true, label(d))).join("")}</div>`
           : "<p>Entrena dos técnicas distintas y gana méritos en la aldea. Dos variantes de una técnica cuentan como una sola.</p>"
     }
     <small>Grado interno del juego, sin validez oficial.</small>
@@ -232,20 +239,58 @@ export function updateHud(run: Expedition, touch: boolean) {
   }
 }
 
-export function practice(session: Session, ex: Exercise, touch: boolean) {
-  const { phase, drill } = ex;
-  const vertical = phase === 1;
-  const final = phase === 2;
+function practiceTitle(session: Session, ex: Exercise) {
+  const { drill } = ex;
   const context =
     session.kind === "exam"
       ? "Examen · Prueba " + (session.results.length + 1) + " de " + session.list.length
       : session.kind === "seminar"
         ? "Seminario · Hana Mori"
-        : attacks[drill.attack].name;
+        : attacks[drill.attack].guard + " · " + difficultyLevels[ex.difficulty].name;
   return `<div class="practice-shade"></div>
     ${session.kind === "practice" ? back("train", "Técnicas") : back(session.kind === "exam" ? "grade" : "seminar", "Salir")}
     <section class="exercise">
-      ${title(context, label(drill))}
+      ${title(context, label(drill))}`;
+}
+
+export function movement(session: Session, routine: Routine) {
+  const { exercise: ex, beat } = routine;
+  const cues = {
+    ikkyo: [
+      "Tu mano sube hacia el rostro de uke",
+      "El codo sube y uke se inclina",
+      "Control en el tatami",
+    ],
+    kotegaeshi: ["Cambio de agarre", "Giro de muñeca", "Proyección"],
+    shihonage: [
+      ex.drill.variant === "Ura" ? "Giro exterior" : "Entrada",
+      "Giro bajo el brazo",
+      "Proyección",
+    ],
+  }[ex.drill.technique];
+  const captions = {
+    bow: "Onegai shimasu",
+    attack: attacks[ex.drill.attack].description,
+    entry: cues[0],
+    balance: cues[1],
+    finish: cues[2],
+    release: ex.failure === "command" ? "Dirección incorrecta" : "Fuera de la zona verde",
+    decision: "",
+    report: "",
+  };
+  return `${practiceTitle(session, ex)}
+    <div class="motion" role="status">
+      ${beat === "bow" ? '<div id="countdown">3</div>' : eyebrow(beat === "release" ? "Uke se recupera" : beat === "attack" ? attacks[ex.drill.attack].guard + " katate-dori" : "En movimiento")}
+      <h3>${captions[beat]}</h3>
+    </div>
+  </section>`;
+}
+
+export function practice(session: Session, ex: Exercise, touch: boolean) {
+  const { phase, drill } = ex;
+  const vertical = phase === 1;
+  const final = phase === 2;
+  return `${practiceTitle(session, ex)}
       <div class="steps">${phases.map((name, i) => `<i class="${phase === i ? "active" : i < phase ? "complete" : ""}" title="${name}"></i>`).join("")}</div>
       ${eyebrow("Fase " + (phase + 1) + " de 3 · " + drill.concepts[phase])}
       <h3>${phases[phase]}</h3>
@@ -264,7 +309,7 @@ export function practice(session: Session, ex: Exercise, touch: boolean) {
       }
     </section>
     <div class="gauge ${vertical ? "vertical" : ""} ${final ? "timing" : ""}">
-      <div class="track" style="--target:${drill.targets[phase] * 100}%;--margin:${drill.tolerance * 100}%">
+      <div class="track" style="--target:${drill.targets[phase] * 100}%;--margin:${ex.tolerance * 100}%">
         <div class="zone"></div><div class="needle"></div>
       </div>
     </div>
@@ -282,9 +327,7 @@ export function updateCommands(ex: Exercise) {
   document.getElementById("sequence")!.innerHTML = fragment;
   document.getElementById("command-info")!.textContent = ex.ready
     ? "¡Listo! Confirma en verde."
-    : ex.errors && !ex.entered
-      ? "Orden incorrecto. Vuelve a empezar."
-      : "Sigue la secuencia iluminada.";
+    : "Sigue la secuencia iluminada.";
   document.querySelector<HTMLButtonElement>(".confirm")!.disabled = !ex.ready;
 }
 
@@ -319,9 +362,8 @@ export function report(session: Session, ex: Exercise, unlocked: boolean) {
           : primary("retry", exam ? "Reiniciar examen" : "Repetir");
   return panel(`${title(label(ex.drill), passed ? success : "Sigue practicando")}
       <div class="score ${passed ? "success" : ""}">${ex.score}<small> / 100</small><span>Objetivo · ${passMark}</span></div>
-      <div class="results">${phases.map((phase, i) => `<div><span>${phase}</span><b class="${ex.scores[i] >= passMark ? "success" : ""}">${ex.scores[i]}</b></div>`).join("")}</div>
+      <div class="results">${phases.map((phase, i) => `<div><span>${phase}</span><b class="${ex.scores[i] >= passMark ? "success" : ""}">${ex.scores[i] ?? "—"}</b></div>`).join("")}</div>
       ${message}
-      ${ex.errors ? `<small>Secuencias fallidas · ${ex.errors} (−${Math.min(15, ex.errors * 5)} en sincronización)</small>` : ""}
       ${next}
       ${!exam && !course ? `<div class="row">${passed ? button("retry", "Repetir") : ""}${button("train", "Elegir técnica")}</div>` : ""}`);
 }

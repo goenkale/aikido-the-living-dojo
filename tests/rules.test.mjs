@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { attacks, drills, Exercise } from "../src/curriculum.ts";
+import { difficulties, drills, Exercise } from "../src/curriculum.ts";
 import {
   completeSeminar,
   examDrills,
@@ -22,7 +22,7 @@ const ikkyo = drills[0],
 function hit(exercise, offset = 0) {
   const target = exercise.drill.targets[exercise.phase] + offset;
   const fraction = exercise.phase === 1 ? Math.acos(1 - 2 * target) / Math.PI : target;
-  exercise.elapsed = fraction * attacks[exercise.drill.attack].periods[exercise.phase];
+  exercise.elapsed = fraction * exercise.period;
   return exercise.confirm();
 }
 
@@ -39,20 +39,56 @@ test("Los cinco ejercicios permiten una ejecución perfecta, sin confirmar antes
     assert.equal(game.confirm(), false);
   }
 });
-test("Shihonage Omote exige ↑ ↓ ↓ ↑, permite corregir y limita la penalización", () => {
+test("Shihonage Omote exige ↑ ↓ ↓ ↑. Equivocarse interrumpe la técnica", () => {
   const ex = new Exercise(shihonage);
   assert.deepEqual(ex.drill.commands, ["up", "down", "down", "up"]);
   hit(ex, shihonage.tolerance);
   hit(ex);
-  for (let i = 0; i < 8; i++) {
-    ex.direction("up");
-    ex.direction("left");
-  }
-  assert.equal(ex.entered, 0);
-  assert.equal(ex.ready, false);
+  ex.direction("up");
+  ex.direction("left");
+  assert.equal(ex.failure, "command");
+  assert.equal(ex.done, true);
   for (const d of shihonage.commands) ex.direction(d);
-  hit(ex);
-  assert.deepEqual(ex.scores, [70, 100, 85]);
+  assert.equal(ex.confirm(), false);
+  assert.deepEqual(ex.scores, [70, 100, 0]);
+  assert.ok(ex.score < 70);
+});
+test("El borde verde cuenta. Un fallo en cualquier fase impide desbloquear la técnica", () => {
+  for (const d of drills)
+    for (const difficulty of difficulties)
+      for (const sign of [-1, 1]) {
+        for (let wrong = 0; wrong <= 3; wrong++) {
+          const ex = new Exercise(d, difficulty);
+          for (let phase = 0; phase < 3 && !ex.done; phase++) {
+            if (phase === 2) for (const key of d.commands) ex.direction(key);
+            const margin =
+              wrong === 3 ? ex.tolerance : wrong === phase ? ex.tolerance + 0.00001 : 0;
+            assert.ok(hit(ex, sign * margin));
+          }
+          assert.equal(ex.done, true);
+          if (wrong === 3) assert.deepEqual(ex.scores, [70, 70, 70]);
+          else {
+            assert.equal(ex.scores.length, wrong + 1);
+            assert.equal(ex.failure, "timing");
+            assert.ok(ex.score < 70);
+          }
+        }
+      }
+});
+test("Las tres dificultades cambian velocidad y margen y se conservan al recargar", () => {
+  const [easy, normal, hard] = difficulties.map((d) => new Exercise(ikkyo, d));
+  assert.ok(easy.tolerance > normal.tolerance && normal.tolerance > hard.tolerance);
+  for (let i = 0; i < 3; i++) {
+    assert.ok(easy.period > normal.period && normal.period > hard.period);
+    for (const ex of [easy, normal, hard]) hit(ex);
+  }
+  const profile = newProfile();
+  assert.equal(profile.difficulty, "normal");
+  for (const difficulty of [...difficulties, "invalid", "__proto__"]) {
+    profile.difficulty = difficulty;
+    const restored = loadProfile(() => ({ getItem: () => JSON.stringify(profile) })).profile;
+    assert.equal(restored.difficulty, difficulties.includes(difficulty) ? difficulty : "normal");
+  }
 });
 test("Confirmar en el extremo y repetir no desbloquea la técnica", () => {
   const ex = new Exercise(ikkyo);
@@ -179,17 +215,17 @@ test("La aldea se puede superar con cada técnica por separado y los alumnos int
   }
 });
 test("El medidor vertical oscila y la devolución distingue un exceso de velocidad de una falta", () => {
+  const vertical = new Exercise(ikkyo);
+  hit(vertical);
+  vertical.elapsed = vertical.period / 4;
+  assert.ok(vertical.position > 0 && vertical.position < 0.2);
   for (const [offset, message] of [
     [-0.25, /faltó velocidad/],
     [0.25, /sobró velocidad/],
   ]) {
     const game = new Exercise(ikkyo);
     hit(game, offset);
-    game.elapsed = attacks.katatedori.periods[1] / 4;
-    assert.ok(game.position > 0 && game.position < 0.2);
-    hit(game);
-    for (const dir of ikkyo.commands) game.direction(dir);
-    hit(game);
+    assert.ok(game.done);
     assert.match(game.feedback(), message);
     assert.ok(Number.isFinite(game.position));
   }

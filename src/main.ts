@@ -3,7 +3,16 @@ import "@fontsource/barlow/latin-700.css";
 import "@fontsource/shippori-mincho/latin-800.css";
 import "./style.css";
 import { Chimes } from "./audio.ts";
-import { drills, Exercise, passMark, type Direction } from "./curriculum.ts";
+import {
+  attacks,
+  difficulties,
+  drills,
+  Exercise,
+  passMark,
+  type Direction,
+  type Drill,
+} from "./curriculum.ts";
+import { Routine } from "./training/routine.ts";
 import { Expedition } from "./expedition.ts";
 import { Input, portrait, touch } from "./input.ts";
 import {
@@ -44,7 +53,7 @@ let screen: Screen;
 let saved = !warning;
 let noticeTimer: number;
 let session: view.Session;
-let exercise: Exercise;
+let routine: Routine;
 let run: Expedition | null = null;
 let accumulator = 0;
 
@@ -87,9 +96,13 @@ async function fullscreen() {
 
 function show(next: Screen, html: string) {
   input.reset();
+  if (next !== "practice" || routine.beat !== "bow") audio.stopGreeting();
+  if (next !== "practice") delete frame.dataset.beat;
+  if (next !== "practice" && next !== "train") delete frame.dataset.guard;
   screen = next;
   frame.dataset.screen = next;
   ui.innerHTML = html;
+  if (next === "train") previewGrip(drills[0]);
   updateTools();
   if (next !== "practice" && next !== "battle" && window.matchMedia("(pointer:fine)").matches) {
     ui.querySelector<HTMLButtonElement>(".primary, .menu-item, .drill")?.focus({
@@ -97,6 +110,29 @@ function show(next: Screen, html: string) {
     });
   }
 }
+
+function previewGrip(drill: Drill) {
+  frame.dataset.guard = drill.attack;
+  document.getElementById("grip-description")!.textContent = attacks[drill.attack].description;
+  stage.drawTraining(drill);
+}
+
+// Al alternar ratón y teclado la misma fila controla el dibujo y Entrar.
+// Un puntero inmóvil no debe deshacer la selección al abrir el menú.
+function focusDrill(e: PointerEvent) {
+  if (screen !== "train") return;
+  const row = (e.target as Element).closest<HTMLButtonElement>(".drill");
+  if (row && document.activeElement !== row) row.focus({ preventScroll: true });
+}
+ui.addEventListener("pointermove", focusDrill);
+ui.addEventListener("pointerdown", focusDrill);
+ui.addEventListener("focusin", (e) => {
+  if (screen !== "train") return;
+  const action = (e.target as Element).closest<HTMLElement>(".drill")?.dataset.action;
+  if (!action) return;
+  const drill = drills[Number(action.slice(6))];
+  if (frame.dataset.guard !== drill.attack) previewGrip(drill);
+});
 
 function menu(next: "home" | "train" | "village" | "profile" | "grade" | "seminar") {
   run = null;
@@ -114,25 +150,65 @@ function menu(next: "home" | "train" | "village" | "profile" | "grade" | "semina
 
 function startRound() {
   const drill = session.list[session.results.length];
-  exercise = new Exercise(drill);
-  stage.show(drill.attack, presentPhase);
+  const difficulty = session.kind === "exam" ? "normal" : profile.difficulty;
+  routine = new Routine(new Exercise(drill, difficulty));
+  stage.show("katatedori", presentPhase);
 }
 
 function presentPhase() {
-  show("practice", view.practice(session, exercise, touch));
-  if (exercise.phase === 2) view.updateCommands(exercise);
+  const { exercise, beat } = routine;
+  stage.drawTraining(routine);
+  if (beat === "report") return finishRound();
+  frame.dataset.beat = beat;
+  frame.dataset.guard = exercise.drill.attack;
+  if (beat === "decision") {
+    show("practice", view.practice(session, exercise, touch));
+    if (exercise.phase === 2) view.updateCommands(exercise);
+  } else {
+    show("practice", view.movement(session, routine));
+    if (beat === "bow") void audio.greet();
+    if (beat === "release") audio.play(147, 0.42, 0, "triangle");
+  }
 }
 
-function confirm() {
-  if (!exercise.confirm()) {
-    document.getElementById("command-info")!.textContent = "Primero completa las flechas.";
-    return;
-  }
-  audio.play(330 + exercise.phase * 110, 0.26);
-  if (!exercise.done) {
+function trainingInput(id: string) {
+  const { exercise } = routine;
+  if (routine.beat !== "decision") return;
+  if (id === "confirm") {
+    if (!routine.confirm()) {
+      document.getElementById("command-info")!.textContent = "Primero completa las flechas.";
+      return;
+    }
+    if (!exercise.failure) audio.play(330 + exercise.phase * 110, 0.26);
     presentPhase();
+  } else if (routine.direction(id.slice(4) as Direction)) {
+    if (exercise.failure) return presentPhase();
+    audio.play(440 + exercise.entered * 65, 0.16);
+    view.updateCommands(exercise);
+  }
+}
+
+function updateTraining(dt: number) {
+  const { beat, exercise, countdown } = routine;
+  routine.update(dt);
+  if (routine.beat !== beat) return presentPhase();
+  stage.drawTraining(routine);
+  if (beat === "bow" && countdown !== routine.countdown) {
+    document.getElementById("countdown")!.textContent = String(routine.countdown);
     return;
   }
+  if (beat !== "decision") return;
+  const position = exercise.position * 100;
+  ui.querySelector<HTMLElement>(".needle")!.style.setProperty("--pos", position + "%");
+  if (exercise.phase === 0) {
+    const readout = document.getElementById("speed")!;
+    const speed = Math.round(position) + " %";
+    if (readout.textContent !== speed) readout.textContent = speed;
+  }
+}
+
+function finishRound() {
+  const { exercise } = routine;
   const { drill, score } = exercise;
   const unlocked = !skills(profile).includes(drill.technique) && score >= passMark;
   session.results.push({ drill, score });
@@ -208,15 +284,8 @@ function action(id: string) {
       );
     return menu("home");
   }
-  if (screen === "practice" && id === "confirm") return confirm();
-  if (screen === "practice" && id.startsWith("dir-")) {
-    if (exercise.phase !== 2 || exercise.ready) return;
-    const errors = exercise.errors;
-    exercise.direction(id.slice(4) as Direction);
-    audio.play(exercise.errors > errors ? 147 : 440 + exercise.entered * 65, 0.16);
-    view.updateCommands(exercise);
-    return;
-  }
+  if (screen === "practice" && (id === "confirm" || id.startsWith("dir-")))
+    return trainingInput(id);
   if (screen === "battle" && run) {
     if (id === "turn") {
       run.turn();
@@ -235,6 +304,12 @@ function action(id: string) {
   }
   audio.play(330, 0.12);
   switch (id) {
+    case "difficulty":
+      profile.difficulty =
+        difficulties[(difficulties.indexOf(profile.difficulty) + 1) % difficulties.length];
+      ui.querySelector(".difficulty")!.innerHTML = view.difficulty(profile);
+      persist();
+      break;
     case "home":
     case "train":
     case "village":
@@ -291,18 +366,12 @@ stage.onFailure = () => {
 };
 stage.onFrame = (dt) => {
   if (document.hidden || portrait.matches) return;
-  if (screen === "practice") {
-    exercise.elapsed += dt;
-    ui.querySelector<HTMLElement>(".needle")!.style.setProperty(
-      "--pos",
-      exercise.position * 100 + "%",
-    );
-    if (exercise.phase === 0) {
-      const readout = document.getElementById("speed")!;
-      const speed = Math.round(exercise.position * 100) + " %";
-      if (readout.textContent !== speed) readout.textContent = speed;
-    }
-  } else if (screen === "battle" && run) updateExpedition(dt, run);
+  if (screen === "practice") updateTraining(dt);
+  else if (screen === "battle" && run) updateExpedition(dt, run);
 };
 document.addEventListener("fullscreenchange", updateTools);
+const syncAudio = () => audio.setPaused(document.hidden || portrait.matches);
+portrait.addEventListener("change", syncAudio);
+document.addEventListener("visibilitychange", syncAudio);
+syncAudio();
 start(stage);

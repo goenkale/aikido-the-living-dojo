@@ -1,0 +1,15 @@
+Onegai shimasu · お願いします。
+Voz sintética generada localmente con Open JTalk 1.11 y la voz japonesa
+HTS Voice "NIT ATR503 M001" v1.05, publicada por HTS Working Group.
+
+Copyright (c) 2003-2012 Nagoya Institute of Technology
+                        Department of Computer Science
+              2003-2008 Tokyo Institute of Technology
+                        Interdisciplinary Graduate School of Science and Engineering
+https://open-jtalk.sourceforge.net/
+https://sourceforge.net/projects/open-jtalk/files/HTS%20voice/
+Creative Commons Attribution 3.0
+https://creativecommons.org/licenses/by/3.0/
+
+Se distribuye la locución sintetizada, adaptada en velocidad, tono, volumen,
+silencio, frecuencia de muestreo y ambiente. El modelo no se incluye.

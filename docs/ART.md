@@ -1,12 +1,30 @@
 # Arte y recursos del MVP
 
-Se generaron tres fondos originales para este repositorio con la herramienta integrada `imagegen`, sin imágenes de referencia externas ni API del juego. Son ilustraciones provisionales. El agarre, las variantes y el currículo requieren revisión del director antes de presentarse como contenido marcial. El juego no simula la biomecánica de la técnica.
+Los tres fondos iniciales y los dos recursos gráficos de la práctica animada se crearon para este repositorio con la herramienta integrada `imagegen`. Las únicas referencias de imagen usadas para las ediciones proceden del propio juego. Son ilustraciones provisionales. El agarre, las variantes y el currículo requieren revisión del director antes de presentarse como contenido marcial. El juego no simula la biomecánica de la técnica.
 
-Los personajes de la expedición se dibujan a partir de las piezas y paletas de [sprites.ts](../src/sprites.ts). Los iconos de [icons.ts](../src/icons.ts), el [círculo](../src/art/enso.svg) y el [emblema](../public/mark.svg) son trazados propios. [audio.ts](../src/audio.ts) sintetiza las señales sonoras sin muestras externas.
+Los personajes de la expedición se dibujan a partir de las piezas y paletas de [sprites.ts](../src/sprites.ts). Los iconos de [icons.ts](../src/icons.ts), el [círculo](../src/art/enso.svg) y el [emblema](../public/mark.svg) son trazados propios. [audio.ts](../src/audio.ts) sintetiza las señales sonoras del juego. El saludo usa la locución local que se describe más abajo.
 
 Las fuentes Barlow y Shippori Mincho se sirven localmente desde Fontsource. Las licencias de fuentes, Phaser y EventEmitter3 se copian al directorio [licenses](../public/licenses/) de la compilación.
 
-## Indicaciones finales enviadas al generador
+## Práctica animada
+
+La ilustración fija [katatedori.png](../src/art/katatedori.png) queda como referencia de producción. La compilación carga el [tatami sin personajes](../src/art/tatami.png) y la [hoja transparente de uke](../src/art/uke.png). Cada una de sus nueve celdas mide 418 × 418. En [training](../src/training/) se dibujan las manos, los brazos, el keikogi y la hakama, con puntos de contacto, codos y piernas articulados. La cámara sigue la acción. El eje X local apunta a la derecha anatómica de uke y se proyecta hacia la izquierda del jugador. La mano de tori se elige con el campo `toriWrist` de cada ataque. Los vídeos citados en la [bitácora](PROGRESS.md) sirvieron de observación del movimiento. No se incorpora metraje ni sonido de las demostraciones.
+
+El archivo [onegai.wav](../src/art/onegai.wav) contiene «お願いします». Se sintetizó localmente con Open JTalk 1.11 y HTS Voice NIT ATR503 M001 v1.05. Se ajustaron velocidad, tono, volumen, silencio y ambiente, y se exportó a PCM mono de 24 kHz. La [atribución de la voz](../public/licenses/voice.txt) se incluye en la compilación. El juego reproduce el archivo desde el propio servidor, sin servicios de voz ni descargas de modelos.
+
+### Indicaciones de las dos ediciones
+
+Ambas usaron como referencia la ilustración fija de Katate-dori, en modo de edición con `imagegen` integrado. Se recoge una reconstrucción de las indicaciones finales porque no se conserva el texto literal.
+
+#### [Tatami](../src/art/tatami.png) · fondo opaco de 1672 × 941
+
+> Edit the supplied original pixel art from AIKIDO The Living Dojo. Remove both practitioners, all hands, bodies and their shadows. Reconstruct the wooden dojo and tatami as an empty landscape. Keep the original viewpoint, 16:9 edge to edge, architecture, shoji, tatami seams, warm evening light, autumn leaves, vase and precise pixel clusters. No writing or UI.
+
+#### [Uke](../src/art/uke.png) · transparencia, 1254 × 1254
+
+> Create a square 3 × 3 transparent pixel art sprite sheet of the same original adult male Japanese partner from the supplied dojo artwork. Nine evenly centered aligned isolated heads. Row one shows front, three quarter and profile looking to viewer left. Row two looks down, deeper bow and crown. Row three shows downward three quarter, rear three quarter and back. Consistent face size, dark tousled hair, highlights from warm evening sun on left, cel shadows, no shoulders, no clothes, no grid, no writing. Transparent background.
+
+## Indicaciones de las tres ilustraciones iniciales
 
 ### [Dojo al atardecer](../src/art/dojo.png)
 

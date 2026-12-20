@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 import { preview } from "vite";
+import { center } from "./gauge.mjs";
 
 const server = await preview({ preview: { host: "127.0.0.1", port: 0, open: false } });
 const browser = await chromium.launch();
@@ -47,6 +48,22 @@ async function open(touch) {
     reducedMotion: "reduce",
   });
   page.setDefaultTimeout(7500);
+  await page.addInitScript(() => {
+    // Observar la salida de Web Audio. No se suplantan el búfer ni el reloj.
+    window.spoken = [];
+    const start = AudioBufferSourceNode.prototype.start;
+    AudioBufferSourceNode.prototype.start = function (...args) {
+      if (this.buffer?.duration > 1) {
+        window.voiceContext = this.context;
+        window.spoken.push({
+          beat: document.querySelector("#frame").dataset.beat,
+          state: this.context.state,
+          sound: this.buffer.getChannelData(0).some((sample) => Math.abs(sample) > 0.2),
+        });
+      }
+      return start.apply(this, args);
+    };
+  });
   page.on("pageerror", (err) => {
     errors.push(err.message);
     console.error(err);
@@ -63,15 +80,7 @@ async function open(touch) {
   return page;
 }
 async function hit(page, touch) {
-  // Espera al cruce de la aguja real. También funciona en el medidor vertical.
-  await page.waitForFunction(() => {
-    const rect = (sel) => document.querySelector(sel).getBoundingClientRect();
-    const a = rect(".needle"),
-      b = rect(".zone");
-    const axis = document.querySelector(".vertical") ? "y" : "x";
-    const length = axis === "x" ? "width" : "height";
-    return Math.abs(a[axis] + a[length] / 2 - b[axis] - b[length] / 2) < b[length] * 0.09;
-  });
+  await center(page);
   if (touch) await control(page, "confirm").tap();
   else await key(page, "Space");
 }
@@ -79,10 +88,16 @@ async function exercise(page, touch = false) {
   assert.equal(await screen(page), "practice");
   await inspectLayout(page);
   const title = await page.locator("#ui h2").innerText();
+  await page.locator(".gauge").waitFor({ timeout: 15000 });
+  await inspectLayout(page);
+  if (touch && title === "Shihonage · Omote") await shot(page, "mobile-grip");
   await hit(page, touch);
-  assert.equal(await page.locator(".vertical").count(), 1);
+  await page.locator(".vertical").waitFor();
+  await inspectLayout(page);
+  if (!touch && title === "Ikkyo · Omote") await shot(page, "ikkyo-entry");
   await hit(page, touch);
-  assert.equal(await page.locator(".timing").count(), 1);
+  await page.locator(".timing").waitFor();
+  if (!touch && title === "Ikkyo · Omote") await shot(page, "ikkyo-balance");
   assert.ok(await control(page, "confirm").isDisabled());
   const arrows = await page.locator("#sequence span").allTextContents();
   if (title === "Shihonage · Omote") assert.deepEqual(arrows, ["↑", "↓", "↓", "↑"]);
@@ -94,6 +109,8 @@ async function exercise(page, touch = false) {
   }
   assert.ok(await control(page, "confirm").isEnabled());
   await hit(page, touch);
+  await page.locator('[data-beat="finish"]').waitFor();
+  await page.locator('[data-screen="report"]').waitFor();
   assert.equal(await screen(page), "report");
   await inspectLayout(page);
   const result = parseInt(await page.locator(".score").innerText());
@@ -117,19 +134,59 @@ async function desktop() {
   await click("grade");
   assert.equal(await control(page, "exam").count(), 0);
   await click("train");
+  await click("difficulty");
+  assert.equal((await saved(page)).difficulty, "hard");
+  await click("difficulty");
+  assert.equal((await saved(page)).difficulty, "easy");
+  await page.reload();
+  await ready(page);
+  await click("train");
+  assert.match(await control(page, "difficulty").innerText(), /Suave/);
+  await click("drill-1");
+  await page.locator(".gauge").waitFor({ timeout: 15000 });
+  assert.ok(
+    parseFloat(await page.locator(".track").evaluate((e) => e.style.getPropertyValue("--margin"))) >
+      16,
+  );
+  await key(page, "Space");
+  await page.locator('[data-beat="release"]').waitFor();
+  await page.locator(".score").waitFor();
+  assert.equal(parseInt(await page.locator(".score").innerText()), 0);
+  await click("train");
+  await click("difficulty");
   await click("drill-3");
+  assert.match(await page.locator(".motion").innerText(), /Onegai shimasu/);
+  await key(page, "Space");
+  assert.equal(await page.locator(".gauge").count(), 0);
+  await page.locator('[data-beat="attack"]').waitFor();
+  assert.equal(await page.locator(".gauge").count(), 0);
+  assert.deepEqual(
+    await page.evaluate(() => window.spoken),
+    Array(2).fill({ beat: "bow", state: "running", sound: true }),
+  );
+  await center(page);
   await page.keyboard.down("Space");
+  await page.keyboard.down("Space");
+  await page.locator('[data-beat="entry"]').waitFor();
+  await page.locator(".vertical").waitFor();
   await page.keyboard.down("Space");
   await page.keyboard.up("Space");
   assert.equal(await page.locator(".vertical").count(), 1);
+  await hit(page, false);
   await key(page, "Space");
+  await page.locator(".timing").waitFor();
   await key(page, "Space");
+  assert.match(await page.locator("#command-info").innerText(), /Primero/);
   assert.equal(await screen(page), "practice");
   await key(page, "ArrowLeft");
-  assert.match(await page.locator("#command-info").innerText(), /incorrecto/);
-  await key(page, "Escape");
-  console.log("Espacio tras seleccionar, repetición y comando erróneo comprobados");
-  await click("drill-3");
+  await page.locator('[data-beat="release"]').waitFor();
+  assert.match(await page.locator(".motion").innerText(), /incorrecta/);
+  await page.locator(".score").waitFor();
+  assert.ok((await saved(page)).best["shihonage-omote"] < 70);
+  console.log(
+    "Saludo, voz, dificultad, fallo de velocidad, Espacio mantenido y comando erróneo comprobados",
+  );
+  await click("retry");
   await exercise(page);
   await click("train");
   await key(page, "Enter");
@@ -190,6 +247,12 @@ async function desktop() {
   await page.reload();
   await ready(page);
   assert.equal((await saved(page)).sound, false);
+  await click("train");
+  await click("drill-0");
+  await page.locator('[data-beat="attack"]').waitFor();
+  assert.deepEqual(await page.evaluate(() => window.spoken), []);
+  await key(page, "Escape");
+  await click("home");
   await click("seminar");
   assert.equal(await control(page, "course").count(), 0);
   await click("profile");
@@ -218,8 +281,20 @@ async function mobile() {
   await shot(page, "mobile-train");
   await inspectLayout(page);
   await tap("drill-3");
-  await shot(page, "mobile-grip");
+  await shot(page, "mobile-bow");
+  await page.waitForFunction(() => window.spoken.length === 1);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator("#rotate").waitFor({ state: "visible" });
+  await page.waitForFunction(() => window.voiceContext.state === "suspended");
+  const count = await page.locator("#countdown").textContent();
+  await page.waitForTimeout(1100);
+  assert.equal(await page.locator("#countdown").textContent(), count);
+  await page.setViewportSize({ width: 844, height: 390 });
+  await page.waitForFunction(() => window.voiceContext.state === "running");
   await exercise(page, true);
+  assert.deepEqual(await page.evaluate(() => window.spoken), [
+    { beat: "bow", state: "running", sound: true },
+  ]);
   await tap("village");
   await inspectLayout(page);
   await shot(page, "mobile-intro");
