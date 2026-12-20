@@ -13,3 +13,7 @@ Read docs/GAME_DESIGN.md for the product vision. The owner is the creative direc
 
 ## Engineering workflow
 Inspect repository and current behavior before changes. Create a practical implementation plan and maintain docs/PROGRESS.md with completed work, remaining work, decisions and observed test results. Implement successive milestones without asking for approval on routine local edits. Run build, typecheck, unit tests and browser smoke tests where available; fix regressions, especially Space after selecting a technique. Test keyboard and touch, saving, progression and full gameplay loop. Configure build for GitHub Pages repository subpath. Do not claim tests were run if unavailable. Keep secrets out of repo. Do not push to main, merge, or deploy without owner approval; report how to review and publish. Stop when acceptance criteria are met or a genuine blocker requires owner input. Do not stop merely after producing a plan.
+
+
+## Creative idea backlog
+At the start of each development session, review open GitHub issues in this repository. Treat ideas as proposals, not implementation authorization. Discuss major creative changes and martial accuracy with the owner before implementing them. Keep approved work distinct from future ideas; preserve existing behavior until changes are approved. Link relevant issues in progress notes.
